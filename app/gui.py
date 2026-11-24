@@ -4,8 +4,9 @@ A settings panel is docked on the right of napari. The user picks the image
 and the settings, then runs three steps:
 
 1. Find tissue          -> the tissue mask is shown over the image.
-2. Train                -> reuse the saved training points, or draw ellipses
-                           over nuclei (and optionally background) in napari.
+2. Train                -> reuse the saved training points, or paint over
+                           nuclei (green) and optionally background (red) with
+                           the brush in napari.
 3. Detect, count, save  -> the nuclei probability and the counted nuclei are
                            shown, and every output is saved to the output folder.
 
@@ -184,8 +185,8 @@ class SegmentationPanel(QWidget):
         self.training_key = None       # (training path, output folder) of the training points
         self.nuclei_points = None
         self.background_points = None
-        self.nuclei_shapes = None      # shapes layers while drawing
-        self.background_shapes = None
+        self.nuclei_paint = None       # paint (labels) layers while training
+        self.background_paint = None
 
     # ---- UI ------------------------------------------------------------
 
@@ -199,14 +200,14 @@ class SegmentationPanel(QWidget):
         self.input_path = PathField("RGB image to analyse",
                                     tooltip="The RGB brightfield image (.tif, .png, .jpg, ...).")
         self.training_path = PathField("same as the input image",
-                                       tooltip="The RGB image the nuclei are drawn on. "
-                                               "Leave empty to draw on the input image.")
+                                       tooltip="The RGB image the nuclei are painted on. "
+                                               "Leave empty to paint on the input image.")
         self.output_path = PathField("same folder as the input image", kind="folder",
                                      tooltip="Where the results and the training points are saved.")
         self.use_saved = QCheckBox("Reuse saved training points")
         self.use_saved.setChecked(True)
         self.use_saved.setToolTip("Reuse <training image>_training_points.csv from the output folder "
-                                  "if it exists. Untick to draw the nuclei again (overwrites them).")
+                                  "if it exists. Untick to paint the nuclei again (overwrites them).")
         form.addRow("Input image", self.input_path)
         form.addRow("Training image", self.training_path)
         form.addRow("Output folder", self.output_path)
@@ -250,7 +251,7 @@ class SegmentationPanel(QWidget):
         self.classifier = QComboBox()
         self.classifier.addItem("KDE (colour density)", "kde")
         self.classifier.addItem("SVM (support vector machine)", "svm")
-        self.classifier.setToolTip("SVM: two-class if background was drawn, one-class otherwise.")
+        self.classifier.setToolTip("SVM: two-class if background was painted, one-class otherwise.")
         self.bandwidth = _double(20.0, 0.1, 255, decimals=1, tooltip="KDE bandwidth in RGB units "
                                  "(0-255). Larger = more permissive colour match.")
         self.svm_c = _double(1.0, 0.001, 10000, decimals=3, step=0.5, tooltip="Two-class SVM: larger "
@@ -298,7 +299,7 @@ class SegmentationPanel(QWidget):
         steps = QGroupBox("Run")
         steps_layout = QVBoxLayout(steps)
         self.tissue_button = QPushButton("1. Find tissue")
-        self.train_button = QPushButton("2. Train (draw nuclei)")
+        self.train_button = QPushButton("2. Train (paint nuclei)")
         self.detect_button = QPushButton("3. Detect, count and save")
         self.tissue_button.clicked.connect(self.run_tissue)
         self.train_button.clicked.connect(self.run_training)
@@ -442,7 +443,7 @@ class SegmentationPanel(QWidget):
         self.viewer.add_image(self.image, name="Original", colormap="grey", blending="additive")
         self.viewer.add_image(self.tissue_mask, name="Tissue", colormap="green",
                               blending="additive", opacity=0.5)
-        # Keep the drawn shapes, and later results, on top.
+        # Keep the paint layers, and later results, on top.
         for layer in list(self.viewer.layers):
             if layer.name not in ("Original", "Tissue"):
                 self.viewer.layers.move(self.viewer.layers.index(layer), len(self.viewer.layers))
@@ -489,7 +490,7 @@ class SegmentationPanel(QWidget):
     # ---- step 2: training ---------------------------------------------
 
     def _drawing(self):
-        return (self.nuclei_shapes is not None and self.nuclei_shapes in self.viewer.layers)
+        return (self.nuclei_paint is not None and self.nuclei_paint in self.viewer.layers)
 
     def run_training(self):
         self._guard(self._run_training)
@@ -506,17 +507,17 @@ class SegmentationPanel(QWidget):
                 self._remove_training_layers()
                 self.nuclei_points, self.background_points = saved
                 self.training_key = (os.path.abspath(s["training_file"]), s["output_folder"])
-                self.status.setText("Saved training points loaded. Press 3. To draw the nuclei "
+                self.status.setText("Saved training points loaded. Press 3. To paint the nuclei "
                                     "again, untick 'Reuse saved training points' and press 2.")
                 return True
-            print(f"No saved training points in {s['output_folder']}: draw them.")
+            print(f"No saved training points in {s['output_folder']}: paint them.")
 
         if self._drawing():
-            for layer in (self.nuclei_shapes, self.background_shapes):
+            for layer in (self.nuclei_paint, self.background_paint):
                 layer.visible = True
-            self.viewer.layers.selection.active = self.nuclei_shapes
-            self.nuclei_shapes.mode = "add_ellipse"
-            self.status.setText("Draw (or edit) ellipses in 'Nuclei (training)', then press 3.")
+            self.viewer.layers.selection.active = self.nuclei_paint
+            self.nuclei_paint.mode = "paint"
+            self.status.setText("Paint (or erase) nuclei in 'Nuclei (training)', then press 3.")
             return False
 
         same_image = os.path.abspath(s["training_file"]) == os.path.abspath(s["input_file"])
@@ -536,42 +537,37 @@ class SegmentationPanel(QWidget):
             self.viewer.add_image(self.training_image, name="Original", colormap="grey",
                                   blending="additive")
 
-        self.background_shapes = self.viewer.add_shapes(
-            shape_type="ellipse", name="Background (training, optional)",
-            edge_color="red", face_color="transparent", edge_width=2)
-        self.nuclei_shapes = self.viewer.add_shapes(
-            shape_type="ellipse", name="Nuclei (training)",
-            edge_color="lime", face_color="transparent", edge_width=2)
-        self.viewer.layers.selection.active = self.nuclei_shapes
-        self.nuclei_shapes.mode = "add_ellipse"
+        self.nuclei_paint, self.background_paint = nh.add_training_layers(
+            self.viewer, self.training_image.shape,
+            nuclei_name="Nuclei (training)", background_name="Background (training, optional)")
         self.training_key = (os.path.abspath(s["training_file"]), s["output_folder"])
         self.nuclei_points = self.background_points = None
         self.viewer.reset_view()
-        print("Draw ellipses over as many nuclei as possible in 'Nuclei (training)'. Optionally, "
-              "select 'Background (training, optional)' and draw over tissue that is not nuclei "
-              "(used by the SVM). Then press 3.")
-        self.status.setText("Draw ellipses over nuclei in 'Nuclei (training)' (and optionally over "
-                            "background in 'Background (training, optional)'), then press 3.")
+        print("With the brush, paint over as many nuclei as possible in 'Nuclei (training)' "
+              "(green). Optionally, select 'Background (training, optional)' and paint over tissue "
+              "that is not nuclei (red, used by the SVM). The brush size and the eraser are in the "
+              "layer controls (top left). Then press 3.")
+        self.status.setText("Paint nuclei in 'Nuclei (training)' (green) and optionally background "
+                            "in 'Background (training, optional)' (red), then press 3.")
         return False
 
     def _remove_training_layers(self):
-        for layer in (self.nuclei_shapes, self.background_shapes):
+        for layer in (self.nuclei_paint, self.background_paint):
             if layer is not None and layer in self.viewer.layers:
                 self.viewer.layers.remove(layer)
         self._replace_layer("Training image")
-        self.nuclei_shapes = self.background_shapes = None
+        self.nuclei_paint = self.background_paint = None
 
     def _points_from_drawing(self, s):
-        """Training points from the drawn ellipses; saved to the output folder."""
-        nuclei = nh.points_in_shapes(self.nuclei_shapes.data, self.training_image)
-        if not nuclei:
-            raise UserError("No nuclei drawn yet: draw at least one ellipse in the "
+        """Training points from the painted layers; saved to the output folder."""
+        nuclei, background = nh.painted_training_points(
+            self.nuclei_paint.data, self.background_paint.data, self.training_image)
+        if not len(nuclei):
+            raise UserError("No nuclei painted yet: paint over at least one nucleus in the "
                             "'Nuclei (training)' layer, then press 3.")
-        background = nh.points_in_shapes(self.background_shapes.data, self.training_image)
-        print(f"Drawn: {len(self.nuclei_shapes.data)} nuclei, "
-              f"{len(self.background_shapes.data)} background ellipses.")
+        print(f"Painted: {len(nuclei)} nuclei pixels, {len(background)} background pixels.")
         nh.save_training_points(nuclei, background, self._stem(s["training_file"], s["output_folder"]))
-        return np.array(nuclei), np.array(background).reshape(-1, 3)
+        return nuclei, background
 
     # ---- step 3: detection, counting, export ---------------------------
 
@@ -585,13 +581,13 @@ class SegmentationPanel(QWidget):
 
         # Training points: from the drawing in progress, or loaded / drawn now.
         if self._drawing() and self.training_key != training_key:
-            print("The training image or the output folder changed: the drawing is discarded.")
+            print("The training image or the output folder changed: the painting is discarded.")
             self._remove_training_layers()
         if self._drawing():
             self.nuclei_points, self.background_points = self._points_from_drawing(s)
         elif self.nuclei_points is None or self.training_key != training_key:
             if not self._run_training():
-                return  # the user has to draw first
+                return  # the user has to paint first
 
         nuclei_points, background_points = self.nuclei_points, self.background_points
         need_tissue = self.image_key != self._tissue_key(s)
@@ -653,7 +649,7 @@ class SegmentationPanel(QWidget):
         self.viewer.add_labels(labels, name="Nuclei (counted)")
         if "Tissue" in self.viewer.layers:
             self.viewer.layers["Tissue"].visible = False
-        for layer in (self.nuclei_shapes, self.background_shapes):
+        for layer in (self.nuclei_paint, self.background_paint):
             if layer is not None and layer in self.viewer.layers:
                 layer.visible = False
                 self.viewer.layers.move(self.viewer.layers.index(layer), len(self.viewer.layers))

@@ -1,12 +1,12 @@
 # BrightfieldNucleiSeg
 
-**BrightfieldNucleiSeg** is a Jupyter-notebook pipeline that finds and counts the nuclei in the stained tissue of RGB brightfield images (e.g. histology sections), built on the Napari ecosystem. The nuclei colour is learnt from a few nuclei drawn by hand, so the same workflow works for different stains without retraining a deep-learning model.
+**BrightfieldNucleiSeg** is a Jupyter-notebook pipeline that finds and counts the nuclei in the stained tissue of RGB brightfield images (e.g. histology sections), built on the Napari ecosystem. The nuclei colour is learnt from a few nuclei painted by hand, so the same workflow works for different stains without retraining a deep-learning model.
 
 Current version: **v1.0** (`BrightfieldNucleiSeg_v1.0.ipynb`). The pipeline is also available as a [desktop app](#desktop-app-no-python-needed) that needs no Python installation.
 
 ### What's new in v1.0
 - **Generic stain**: the tissue is the part of the image where one colour channel (`tissue_channel`) exceeds another (`reference_channel`) by `delta`. Blue over green (the defaults) suits a blue stain such as Alcian blue.
-- **SVM classifier**: set `classifier = 'svm'` to score the pixels with a support vector machine instead of the colour density (KDE). Draw some background tissue next to the nuclei in the training window, and the SVM learns nuclei against background (two-class); without background it learns the boundary of the nuclei colours (one-class).
+- **SVM classifier**: set `classifier = 'svm'` to score the pixels with a support vector machine instead of the colour density (KDE). Paint some background tissue next to the nuclei in the training window, and the SVM learns nuclei against background (two-class); without background it learns the boundary of the nuclei colours (one-class).
 - **Nuclei counting**: the nuclei probability map is thresholded (Otsu or a fixed value), touching nuclei are split, and nuclei outside a size range are discarded. The count, the nuclei per mm² of tissue and one row per nucleus are exported to CSV.
 - **Sizes in µm**: set the pixel size (`r_X`, `r_Y`) to get areas, diameters and positions in µm; left at 1.0 they are in pixels.
 - **Faster nuclei scoring**: the colour model is fitted once and every distinct colour of the tissue is scored once, instead of refitting the model for every pixel. The KDE scores are the same.
@@ -14,10 +14,10 @@ Current version: **v1.0** (`BrightfieldNucleiSeg_v1.0.ipynb`). The pipeline is a
 
 ## Features
 - **Tissue detection**: a moving window keeps the blocks where the stain colour exceeds the reference colour; small holes are filled and small islands removed. Only the tissue is searched for nuclei.
-- **Training by drawing**: draw ellipses over nuclei (and, optionally, over background tissue) in napari; the colours of the pixels inside them are the training points. They are saved and reused on the next run.
+- **Training by painting**: with the paint brush in napari, paint over nuclei in green (and, optionally, over background tissue in red); the colours of the painted pixels are the training points. They are saved and reused on the next run.
 - **Nuclei probability** (0–1), with one of two classifiers (`classifier`):
   - `'kde'` (default): how close each pixel's colour is to the nuclei colours, with a Gaussian kernel density estimate (1 = best match in the image);
-  - `'svm'`: a support vector machine on hue, saturation and value — two-class (nuclei vs background) when background was drawn, one-class (boundary of the nuclei colours) otherwise.
+  - `'svm'`: a support vector machine on hue, saturation and value — two-class (nuclei vs background) when background was painted, one-class (boundary of the nuclei colours) otherwise.
 - **Nuclei counting**: threshold, split of touching nuclei (distance-transform watershed), size filter, per-nucleus measurements (area, equivalent diameter, centroid, eccentricity, mean probability).
 - **Napari integration**: the tissue, the probability map and the counted nuclei are shown over the original image for checking.
 - **Exports**: a multi-page TIFF (original, tissue, nuclei probability, nuclei labels), a per-nucleus CSV and a summary CSV.
@@ -61,9 +61,9 @@ The first start takes a little longer (up to a minute) while the app unpacks.
 
 napari opens with the **BrightfieldNucleiSeg** panel on the right. Hover over a setting to see what it does; the settings are the same as in the notebook (Cell 3).
 
-1. **Files**: choose the **input image**. Optionally choose a different **training image** (the image the nuclei are drawn on) and an **output folder** (by default, the folder of the input image).
+1. **Files**: choose the **input image**. Optionally choose a different **training image** (the image the nuclei are painted on) and an **output folder** (by default, the folder of the input image).
 2. Set the **pixel size** and the other settings, then press **1. Find tissue**. The tissue is shown in green; change the tissue settings and press 1 again until it fits.
-3. Press **2. Train**. If **Reuse saved training points** is ticked and the output folder already has training points for the training image, they are loaded. Otherwise, draw ellipses over as many nuclei as possible in the **Nuclei (training)** layer. Optionally, select **Background (training, optional)** and draw over tissue that is not nuclei; the SVM classifier then learns nuclei against background.
+3. Press **2. Train**. If **Reuse saved training points** is ticked and the output folder already has training points for the training image, they are loaded. Otherwise, the paint brush is selected: paint over as many nuclei as possible in the **Nuclei (training)** layer (green). Optionally, select **Background (training, optional)** and paint over tissue that is not nuclei (red); the SVM classifier then learns nuclei against background. The brush size and the eraser are in the layer controls (top left). Pressing 3 again after more painting or erasing retrains with the updated paint.
 4. Press **3. Detect, count and save**. The nuclei probability (green) and the counted nuclei (coloured labels) are shown over the image, the count and density appear in the panel, and the results are saved. To recount, change the settings (e.g. threshold, classifier, nucleus size) and press 3 again; the files are overwritten.
 
 The log at the bottom of the panel shows every step and where each file was saved.
@@ -294,7 +294,7 @@ On a server without a display (e.g. an HPC cluster over SSH), napari needs a vir
   Xvfb :99 -screen 0 1024x768x24 &
   ```
 
-Drawing the training nuclei (Cell 7) needs a real display; on a headless server, draw them once on a desktop and copy the saved `<training image>_training_points.csv` next to the notebook.
+Painting the training nuclei (Cell 7) needs a real display; on a headless server, paint them once on a desktop and copy the saved `<training image>_training_points.csv` next to the notebook.
 
 ## Usage
 
@@ -302,7 +302,7 @@ Drawing the training nuclei (Cell 7) needs a real display; on a headless server,
 - The first cell calls `load_notebook_setup()` to import all required libraries in one step; the second calls `reload_helpers()` so edits to the helper file take effect without restarting the kernel.
 - Cell 3 is the only cell to edit for a new dataset. Replace the `path/to/...` placeholders with your image.
 - All processing logic lives in `helpers/notebook_helpers.py` — customize functions there rather than in the notebook.
-- **Tuning the count:** check the counted nuclei in napari (Cell 11). Too many / too few nuclei → change `nuclei_threshold` (a number in 0–1 instead of `'otsu'`; with the SVM, 0.5 is its own decision boundary) or the classifier settings (`bandwidth`, `svm_C`, `svm_nu`; then re-run from Cell 9). Background tissue counted as nuclei → draw background ellipses over it in Cell 7 (`use_saved_training = False`) and use `classifier = 'svm'`. Single nuclei cut in two → raise `nuclei_diameter` or set `split_touching = False`. Debris counted as nuclei → raise `min_nucleus_area`.
+- **Tuning the count:** check the counted nuclei in napari (Cell 11). Too many / too few nuclei → change `nuclei_threshold` (a number in 0–1 instead of `'otsu'`; with the SVM, 0.5 is its own decision boundary) or the classifier settings (`bandwidth`, `svm_C`, `svm_nu`; then re-run from Cell 9). Background tissue counted as nuclei → paint over it in the background layer in Cell 7 (`use_saved_training = False`) and use `classifier = 'svm'`. Single nuclei cut in two → raise `nuclei_diameter` or set `split_touching = False`. Debris counted as nuclei → raise `min_nucleus_area`.
 - Outputs are written to the folder the notebook runs in.
 
 ## Detailed Workflow
@@ -313,7 +313,7 @@ Cell 1 loads all required imports via `load_notebook_setup()`. Cell 2 calls `rel
 ### 2. Inputs and Setup (Cells 3-4)
 - **Cell 3 — Settings.** The only cell to edit for a new dataset:
   - `input_file`: the RGB image to analyse (`.tif`, `.png`, `.jpg`, anything Pillow reads; an alpha channel is dropped).
-  - `training_file`: the RGB image the nuclei are drawn on (by default the same image); `use_saved_training`: reuse the saved training points.
+  - `training_file`: the RGB image the nuclei are painted on (by default the same image); `use_saved_training`: reuse the saved training points.
   - `r_X`, `r_Y`: pixel size in µm.
   - Tissue: `tissue_channel`, `reference_channel` (0 = red, 1 = green, 2 = blue), `delta`, `step`, `holes_threshold`, `island_threshold`.
   - Nuclei detection: `classifier` (`'kde'` or `'svm'`), `bandwidth` (KDE), `svm_C` (two-class SVM), `svm_nu` (one-class SVM), `max_training_points` (SVM).
@@ -325,7 +325,7 @@ Cell 1 loads all required imports via `load_notebook_setup()`. Cell 2 calls `rel
 - `view_roi()` shows the tissue mask over the image in napari.
 
 ### 4. Training (Cells 7-8)
-- `collect_training_points()` reuses `<training image>_training_points.csv` (and `<training image>_background_points.csv`, if it exists) when `use_saved_training = True`; training points saved by earlier versions of the pipeline (`<training image>_yes_points.csv`) are also found. Otherwise napari opens on the training image with two shapes layers: draw ellipses over as many nuclei as possible in **Nuclei** and, optionally, over tissue that is not nuclei in **Background (optional)**, then close the window. The RGB values of the pixels inside the ellipses are the training points; they are saved to the two CSV files.
+- `collect_training_points()` reuses `<training image>_training_points.csv` (and `<training image>_background_points.csv`, if it exists) when `use_saved_training = True`; training points saved by earlier versions of the pipeline (`<training image>_yes_points.csv`) are also found. Otherwise napari opens on the training image with two paint layers and the paint brush selected: paint over as many nuclei as possible in **Nuclei** (green) and, optionally, over tissue that is not nuclei in **Background (optional)** (red), then close the window. The brush size and the eraser are in the layer controls (top left). The RGB values of the painted pixels are the training points (a pixel painted in both layers counts as nucleus); they are saved to the two CSV files.
 - `plot_training_points()` shows their colour distribution in the RG, RB and GB planes (background as grey crosses).
 
 ### 5. Nuclei Detection and Counting (Cells 9-11)

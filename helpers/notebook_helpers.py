@@ -27,6 +27,7 @@ from sklearn.svm import SVC, OneClassSVM
 
 
 __all__ = [
+    "add_training_layers",
     "classify_points",
     "collect_training_points",
     "compute_nuclei_probability",
@@ -38,8 +39,9 @@ __all__ = [
     "find_tissue_roi",
     "load_rgb_image",
     "load_training_points",
+    "painted_training_points",
     "plot_training_points",
-    "points_in_shapes",
+    "points_in_mask",
     "reload_helpers",
     "rgb_to_hsv",
     "save_training_points",
@@ -168,19 +170,48 @@ def view_roi(image, tissue_mask, napari_module):
 # Training
 # --------------------------------------------------------------------------
 
-def points_in_shapes(shapes_data, image):
-    """RGB values of the pixels inside the ellipses (bounding boxes of the drawn shapes)."""
-    points = []
-    for shape in shapes_data:
-        xmax, ymax = np.max(shape[:, 0]), np.max(shape[:, 1])
-        xmin, ymin = np.min(shape[:, 0]), np.min(shape[:, 1])
-        center = ((xmax + xmin) / 2, (ymax + ymin) / 2)
-        semi_axes = (abs(xmax - xmin) / 2, abs(ymax - ymin) / 2)
-        rotation = 0  # napari ellipses are axis-aligned by default
+NUCLEI_PAINT_COLOUR = 'lime'
+BACKGROUND_PAINT_COLOUR = 'red'
 
-        for x, y in ellipse_pixels(center, semi_axes, rotation, image.shape[:2]):
-            points.append([image[x, y, 0], image[x, y, 1], image[x, y, 2]])
-    return points
+
+def add_training_layers(viewer, image_shape, brush_size=10, nuclei_name='Nuclei',
+                        background_name='Background (optional)'):
+    """Add the two paint layers used for training to a napari viewer.
+
+    Nuclei are painted in green, background tissue (optional) in red, with the
+    paint brush. Returns (nuclei_layer, background_layer); the nuclei layer is
+    selected, in paint mode.
+    """
+    from napari.utils.colormaps import DirectLabelColormap
+
+    layers = []
+    for name, colour in ((background_name, BACKGROUND_PAINT_COLOUR),
+                         (nuclei_name, NUCLEI_PAINT_COLOUR)):
+        layer = viewer.add_labels(np.zeros(image_shape[:2], dtype=np.uint8), name=name, opacity=0.6,
+                                  colormap=DirectLabelColormap(color_dict={None: 'transparent',
+                                                                           1: colour}))
+        layer.selected_label = 1
+        layer.brush_size = brush_size
+        layer.mode = 'paint'
+        layers.append(layer)
+    background_layer, nuclei_layer = layers
+    viewer.layers.selection.active = nuclei_layer
+    return nuclei_layer, background_layer
+
+
+def points_in_mask(mask, image):
+    """RGB values (N, 3) of the image pixels where ``mask`` is non-zero (painted)."""
+    return np.asarray(image)[np.asarray(mask) > 0][:, :3]
+
+
+def painted_training_points(nuclei_mask, background_mask, image):
+    """Training points from the painted masks: (nuclei_points, background_points).
+
+    A pixel painted in both layers counts as nucleus only.
+    """
+    nuclei = np.asarray(nuclei_mask) > 0
+    background = (np.asarray(background_mask) > 0) & ~nuclei
+    return points_in_mask(nuclei, image), points_in_mask(background, image)
 
 
 def _save_points(points, path):
@@ -230,13 +261,13 @@ def collect_training_points(train_image, training_stem, use_saved, napari_module
     With ``use_saved`` and an existing ``<training_stem>_training_points.csv``
     (or the older ``<training_stem>_yes_points.csv``) the saved points are
     reused, with ``<training_stem>_background_points.csv`` if it exists.
-    Otherwise napari opens with two shapes layers: draw ellipses over as many
-    nuclei as possible in "Nuclei", optionally over tissue that is not nuclei
-    in "Background", then close the window. The points are saved to those
-    CSV files (overwriting them).
+    Otherwise napari opens with two paint layers: with the brush, paint over
+    as many nuclei as possible in "Nuclei" (green) and, optionally, over
+    tissue that is not nuclei in "Background (optional)" (red), then close
+    the window. The points are saved to those CSV files (overwriting them).
 
     Returns (nuclei_points, background_points); background_points has 0 rows
-    when no background was drawn.
+    when no background was painted.
     """
     if use_saved:
         saved = load_training_points(training_stem)
@@ -246,22 +277,19 @@ def collect_training_points(train_image, training_stem, use_saved, napari_module
     settings.application.ipy_interactive = False
     viewer = napari_module.Viewer()
     viewer.add_image(train_image, name='Original', colormap='grey', blending='additive')
-    background_layer = viewer.add_shapes(shape_type="ellipse", name="Background (optional)",
-                                         edge_color='red', face_color='transparent')
-    nuclei_layer = viewer.add_shapes(shape_type="ellipse", name="Nuclei",
-                                     edge_color='lime', face_color='transparent')
+    nuclei_layer, background_layer = add_training_layers(viewer, train_image.shape)
     napari_module.run()  # blocks until the window is closed
     settings.application.ipy_interactive = True
 
-    nuclei_points = points_in_shapes(nuclei_layer.data, train_image)
-    if not nuclei_points:
-        raise RuntimeError("No nuclei were drawn: draw at least one ellipse in the 'Nuclei' layer "
-                           "before closing napari.")
-    background_points = points_in_shapes(background_layer.data, train_image)
-    print(f"Drawn: {len(nuclei_layer.data)} nuclei, {len(background_layer.data)} background ellipses.")
+    nuclei_points, background_points = painted_training_points(nuclei_layer.data,
+                                                                background_layer.data, train_image)
+    if not len(nuclei_points):
+        raise RuntimeError("No nuclei were painted: paint over at least one nucleus in the 'Nuclei' "
+                           "layer before closing napari.")
+    print(f"Painted: {len(nuclei_points)} nuclei pixels, {len(background_points)} background pixels.")
 
     save_training_points(nuclei_points, background_points, training_stem)
-    return np.array(nuclei_points), np.array(background_points).reshape(-1, 3)
+    return nuclei_points, background_points
 
 
 def plot_training_points(nuclei_points, background_points=None):
