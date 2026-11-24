@@ -86,6 +86,6 @@ if sys.platform == "darwin":
         bundle_identifier="io.github.edoborgiani.brightfieldnucleiseg",
         info_plist={
             "NSHighResolutionCapable": True,
-            "CFBundleShortVersionString": os.environ.get("APP_VERSION", "1.0"),
+            "CFBundleShortVersionString": os.environ.get("APP_VERSION", "1.0").lstrip("v"),
         },
     )

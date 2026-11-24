@@ -1,16 +1,31 @@
-# Builds the desktop app for Windows, macOS and Linux and attaches it to the
-# GitHub release. Runs when a release is published; can also be started by
-# hand (Actions -> Build app -> Run workflow), then the builds are only kept
-# as workflow artifacts.
+# Builds the desktop app for Windows, macOS and Linux and publishes it on the
+# GitHub release.
+#
+# - Push a version tag (git tag v1.0.0 && git push origin v1.0.0): the app is
+#   built and a release for the tag is created with the three archives.
+# - Or publish a release on GitHub: the archives are attached to it.
+# - Or start it by hand (Actions -> Build app -> Run workflow): the builds are
+#   only kept as workflow artifacts, nothing is released.
 name: Build app
 
 on:
+  push:
+    tags: ["v*"]
   release:
     types: [published]
   workflow_dispatch:
 
 permissions:
   contents: write
+
+# A release created from a new tag can fire both the tag push and the release
+# event: build each version once.
+concurrency:
+  group: build-app-${{ github.event.release.tag_name || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.release.tag_name || (github.ref_type == 'tag' && github.ref_name) || '' }}
 
 jobs:
   build:
@@ -50,8 +65,8 @@ jobs:
       - name: Version
         shell: bash
         run: |
-          if [ "${{ github.event_name }}" = "release" ]; then
-            echo "APP_VERSION=${{ github.event.release.tag_name }}" >> "$GITHUB_ENV"
+          if [ -n "$TAG" ]; then
+            echo "APP_VERSION=$TAG" >> "$GITHUB_ENV"
           else
             echo "APP_VERSION=dev-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
           fi
@@ -69,7 +84,7 @@ jobs:
           esac
           status=0
           "$EXE" --smoke-test || status=$?
-          cat smoke_test.log
+          cat smoke_test.log || true
           rm -f smoke_test.log
           exit $status
 
@@ -91,9 +106,41 @@ jobs:
           path: ${{ env.ARCHIVE_FILE }}
           retention-days: 14
 
-      - name: Attach to the release
-        if: github.event_name == 'release'
-        shell: bash
+  release:
+    name: Publish release
+    needs: build
+    if: github.event_name == 'release' || github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: archives
+          merge-multiple: true
+
+      - name: Create or update the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" "$ARCHIVE_FILE" --clobber
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -lh archives
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --title "BrightfieldNucleiSeg $TAG" --generate-notes --notes "$(cat <<EOF
+          ## Desktop app
+
+          Download the file for your system below (under **Assets**), unzip it and start the app.
+          No Python installation is needed. See the
+          [README](https://github.com/${GH_REPO}/blob/${TAG}/README.md#desktop-app-no-python-needed)
+          for instructions.
+
+          | System | File |
+          |---|---|
+          | Windows | \`BrightfieldNucleiSeg-${TAG}-Windows.zip\` |
+          | macOS (Apple Silicon) | \`BrightfieldNucleiSeg-${TAG}-macOS-AppleSilicon.zip\` |
+          | Linux | \`BrightfieldNucleiSeg-${TAG}-Linux.tar.gz\` |
+
+          The app is not code-signed: on Windows click **More info → Run anyway**;
+          on macOS right-click the app → **Open** the first time.
+          EOF
+          )"
+          fi
+          gh release upload "$TAG" archives/* --clobber

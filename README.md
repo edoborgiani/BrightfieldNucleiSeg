@@ -88,7 +88,7 @@ python -m app
 
 ### Publishing a new version (maintainers)
 
-Create a release on GitHub (*Releases → Draft a new release*, with a tag such as `v1.0.0`). When it is published, the **Build app** workflow (`.github/workflows/build-app.yml`) builds the app on Windows, macOS and Linux, checks that each build starts, and attaches the three archives to the release (about 15–25 minutes). To test a build without a release, run the workflow by hand from the *Actions* tab; the archives are then kept as workflow artifacts. To build locally: `pip install pyinstaller`, then `pyinstaller packaging/BrightfieldNucleiSeg.spec --noconfirm` (output in `dist/`).
+Push a version tag (`git tag v1.1.0`, then `git push origin v1.1.0`), or create a release on GitHub (*Releases → Draft a new release*, with a new tag). The **Build app** workflow (`.github/workflows/build-app.yml`) then builds the app on Windows, macOS and Linux, checks that each build starts, and publishes the three archives on the release of that tag, creating the release if needed (about 20–30 minutes). To test a build without a release, run the workflow by hand from the *Actions* tab; the archives are then kept as workflow artifacts. To build locally: `pip install pyinstaller`, then `pyinstaller packaging/BrightfieldNucleiSeg.spec --noconfirm` (output in `dist/`).
 
 ## Getting Started
 
