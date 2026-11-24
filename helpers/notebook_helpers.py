@@ -37,9 +37,12 @@ __all__ = [
     "export_output_tiff",
     "find_tissue_roi",
     "load_rgb_image",
+    "load_training_points",
     "plot_training_points",
+    "points_in_shapes",
     "reload_helpers",
     "rgb_to_hsv",
+    "save_training_points",
     "view_nuclei",
     "view_roi",
 ]
@@ -165,7 +168,7 @@ def view_roi(image, tissue_mask, napari_module):
 # Training
 # --------------------------------------------------------------------------
 
-def _points_in_shapes(shapes_data, image):
+def points_in_shapes(shapes_data, image):
     """RGB values of the pixels inside the ellipses (bounding boxes of the drawn shapes)."""
     points = []
     for shape in shapes_data:
@@ -185,6 +188,42 @@ def _save_points(points, path):
         csv.writer(csvfile).writerows(points)
 
 
+def load_training_points(training_stem):
+    """Saved training points of ``training_stem``, or None if there are none.
+
+    Reads ``<training_stem>_training_points.csv`` (or the older
+    ``<training_stem>_yes_points.csv``) and, if it exists,
+    ``<training_stem>_background_points.csv``. Returns
+    (nuclei_points, background_points); background_points has 0 rows when
+    there is no background file.
+    """
+    background_path = training_stem + '_background_points.csv'
+    for saved_path in (training_stem + '_training_points.csv', training_stem + '_yes_points.csv'):
+        if os.path.exists(saved_path):
+            nuclei_points = np.array(csv_to_matrix(saved_path))
+            background_points = (np.array(csv_to_matrix(background_path)).reshape(-1, 3)
+                                 if os.path.exists(background_path) else np.empty((0, 3)))
+            print(f"{len(nuclei_points)} nuclei training points loaded from {saved_path}, "
+                  f"{len(background_points)} background points"
+                  f"{' from ' + background_path if len(background_points) else ''}.")
+            return nuclei_points, background_points
+    return None
+
+
+def save_training_points(nuclei_points, background_points, training_stem):
+    """Save the training points to ``<training_stem>_training_points.csv`` and
+    ``<training_stem>_background_points.csv`` (removed when there is no background)."""
+    nuclei_path = training_stem + '_training_points.csv'
+    background_path = training_stem + '_background_points.csv'
+    _save_points(nuclei_points, nuclei_path)
+    print(f"{len(nuclei_points)} nuclei training points saved to {nuclei_path}.")
+    if len(background_points):
+        _save_points(background_points, background_path)
+        print(f"{len(background_points)} background points saved to {background_path}.")
+    elif os.path.exists(background_path):
+        os.remove(background_path)  # stale background of an earlier training
+
+
 def collect_training_points(train_image, training_stem, use_saved, napari_module, settings):
     """RGB values of the nuclei pixels (and optional background pixels) used for training.
 
@@ -199,18 +238,10 @@ def collect_training_points(train_image, training_stem, use_saved, napari_module
     Returns (nuclei_points, background_points); background_points has 0 rows
     when no background was drawn.
     """
-    nuclei_path = training_stem + '_training_points.csv'
-    background_path = training_stem + '_background_points.csv'
     if use_saved:
-        for saved_path in (nuclei_path, training_stem + '_yes_points.csv'):
-            if os.path.exists(saved_path):
-                nuclei_points = np.array(csv_to_matrix(saved_path))
-                background_points = (np.array(csv_to_matrix(background_path))
-                                     if os.path.exists(background_path) else np.empty((0, 3)))
-                print(f"{len(nuclei_points)} nuclei training points loaded from {saved_path}, "
-                      f"{len(background_points)} background points"
-                      f"{' from ' + background_path if len(background_points) else ''}.")
-                return nuclei_points, background_points
+        saved = load_training_points(training_stem)
+        if saved is not None:
+            return saved
 
     settings.application.ipy_interactive = False
     viewer = napari_module.Viewer()
@@ -222,21 +253,14 @@ def collect_training_points(train_image, training_stem, use_saved, napari_module
     napari_module.run()  # blocks until the window is closed
     settings.application.ipy_interactive = True
 
-    nuclei_points = _points_in_shapes(nuclei_layer.data, train_image)
+    nuclei_points = points_in_shapes(nuclei_layer.data, train_image)
     if not nuclei_points:
         raise RuntimeError("No nuclei were drawn: draw at least one ellipse in the 'Nuclei' layer "
                            "before closing napari.")
-    background_points = _points_in_shapes(background_layer.data, train_image)
+    background_points = points_in_shapes(background_layer.data, train_image)
+    print(f"Drawn: {len(nuclei_layer.data)} nuclei, {len(background_layer.data)} background ellipses.")
 
-    _save_points(nuclei_points, nuclei_path)
-    print(f"{len(nuclei_points)} nuclei training points from {len(nuclei_layer.data)} nuclei "
-          f"saved to {nuclei_path}.")
-    if background_points:
-        _save_points(background_points, background_path)
-        print(f"{len(background_points)} background points from {len(background_layer.data)} "
-              f"ellipses saved to {background_path}.")
-    elif os.path.exists(background_path):
-        os.remove(background_path)  # stale background of an earlier training
+    save_training_points(nuclei_points, background_points, training_stem)
     return np.array(nuclei_points), np.array(background_points).reshape(-1, 3)
 
 

@@ -7,6 +7,11 @@ env/
 __pycache__/
 *.py[cod]
 
+# App build (PyInstaller)
+build/
+dist/
+smoke_test.log
+
 # Jupyter temporary files
 .ipynb_checkpoints/
 
