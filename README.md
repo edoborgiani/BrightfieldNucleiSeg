@@ -5,12 +5,12 @@
 Current version: **v1.0** (`BrightfieldNucleiSeg_v1.0.ipynb`).
 
 ### What's new in v1.0
-- **Generic stain**: the tissue is the part of the image where one colour channel (`tissue_channel`) exceeds another (`reference_channel`) by `delta`. Blue over green (the defaults) reproduces the earlier Alcian blue notebooks.
+- **Generic stain**: the tissue is the part of the image where one colour channel (`tissue_channel`) exceeds another (`reference_channel`) by `delta`. Blue over green (the defaults) suits a blue stain such as Alcian blue.
 - **SVM classifier**: set `classifier = 'svm'` to score the pixels with a support vector machine instead of the colour density (KDE). Draw some background tissue next to the nuclei in the training window, and the SVM learns nuclei against background (two-class); without background it learns the boundary of the nuclei colours (one-class).
 - **Nuclei counting**: the nuclei probability map is thresholded (Otsu or a fixed value), touching nuclei are split, and nuclei outside a size range are discarded. The count, the nuclei per mm² of tissue and one row per nucleus are exported to CSV.
 - **Sizes in µm**: set the pixel size (`r_X`, `r_Y`) to get areas, diameters and positions in µm; left at 1.0 they are in pixels.
 - **Faster nuclei scoring**: the colour model is fitted once and every distinct colour of the tissue is scored once, instead of refitting the model for every pixel. The KDE scores are the same.
-- **Helper library** (`helpers/`): the notebook only calls functions, one step per cell, as in NucleoSeg3D.
+- **Helper library** (`helpers/`): all processing lives in functions; the notebook calls one step per cell.
 
 > **Disclaimer:** This repository is freely available for use. The associated pipeline is currently being prepared for publication — please contact [Edoardo Borgiani](https://github.com/edoborgiani) for more information on how to use the pipeline or for collaboration enquiries.
 
@@ -28,9 +28,6 @@ Current version: **v1.0** (`BrightfieldNucleiSeg_v1.0.ipynb`).
 ```
 .
 ├── BrightfieldNucleiSeg_v1.0.ipynb  # The notebook (current)
-├── AlB_SVM_segmentation.ipynb       # Previous notebook (Alcian blue, no counting)
-├── old_v/                           # Older versions of the previous notebook
-├── AlB_segment_v2/, AlB_segment_v3/, AlB_segment_v3.1/  # Earlier iterative versions
 ├── requirements.txt                 # Python dependencies
 ├── README.md                        # This file
 └── helpers/
@@ -66,12 +63,12 @@ Type (or paste) **one command at a time**, press **Enter**, and wait for it to f
 
 3. **Download the repository:**
    ```powershell
-   git clone https://github.com/edoborgiani/napari_env-AlB_SVM_segmentation.git
+   git clone https://github.com/edoborgiani/BrightfieldNucleiSeg.git
    ```
 
 4. **Enter the project folder:**
    ```powershell
-   cd napari_env-AlB_SVM_segmentation
+   cd BrightfieldNucleiSeg
    ```
 
 5. **Create a virtual environment** (an isolated Python for this project):
@@ -125,12 +122,12 @@ Open the **Terminal** app (Applications → Utilities → Terminal).
 
 3. **Download the repository:**
    ```bash
-   git clone https://github.com/edoborgiani/napari_env-AlB_SVM_segmentation.git
+   git clone https://github.com/edoborgiani/BrightfieldNucleiSeg.git
    ```
 
 4. **Enter the project folder:**
    ```bash
-   cd napari_env-AlB_SVM_segmentation
+   cd BrightfieldNucleiSeg
    ```
 
 5. **Create a virtual environment** (an isolated Python for this project):
@@ -180,12 +177,12 @@ Open a terminal.
 
 3. **Download the repository:**
    ```bash
-   git clone https://github.com/edoborgiani/napari_env-AlB_SVM_segmentation.git
+   git clone https://github.com/edoborgiani/BrightfieldNucleiSeg.git
    ```
 
 4. **Enter the project folder:**
    ```bash
-   cd napari_env-AlB_SVM_segmentation
+   cd BrightfieldNucleiSeg
    ```
 
 5. **Create a virtual environment** (an isolated Python for this project):
@@ -274,7 +271,7 @@ Cell 1 loads all required imports via `load_notebook_setup()`. Cell 2 calls `rel
 - `view_roi()` shows the tissue mask over the image in napari.
 
 ### 4. Training (Cells 7-8)
-- `collect_training_points()` reuses `<training image>_training_points.csv` (and `<training image>_background_points.csv`, if it exists) when `use_saved_training = True`; files saved by the previous notebook, `<training image>_yes_points.csv`, are also found. Otherwise napari opens on the training image with two shapes layers: draw ellipses over as many nuclei as possible in **Nuclei** and, optionally, over tissue that is not nuclei in **Background (optional)**, then close the window. The RGB values of the pixels inside the ellipses are the training points; they are saved to the two CSV files.
+- `collect_training_points()` reuses `<training image>_training_points.csv` (and `<training image>_background_points.csv`, if it exists) when `use_saved_training = True`; training points saved by earlier versions of the pipeline (`<training image>_yes_points.csv`) are also found. Otherwise napari opens on the training image with two shapes layers: draw ellipses over as many nuclei as possible in **Nuclei** and, optionally, over tissue that is not nuclei in **Background (optional)**, then close the window. The RGB values of the pixels inside the ellipses are the training points; they are saved to the two CSV files.
 - `plot_training_points()` shows their colour distribution in the RG, RB and GB planes (background as grey crosses).
 
 ### 5. Nuclei Detection and Counting (Cells 9-11)
@@ -315,4 +312,4 @@ A license has not been chosen yet. Until one is added, please contact the author
 - scikit-image, scikit-learn, numpy, scipy, and matplotlib communities
 
 ---
-For questions or support, please open an [issue on GitHub](https://github.com/edoborgiani/napari_env-AlB_SVM_segmentation/issues).
+For questions or support, please open an [issue on GitHub](https://github.com/edoborgiani/BrightfieldNucleiSeg/issues).
