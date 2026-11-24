@@ -12,8 +12,6 @@ Current version: **v1.0** (`BrightfieldNucleiSeg_v1.0.ipynb`).
 - **Faster nuclei scoring**: the colour model is fitted once and every distinct colour of the tissue is scored once, instead of refitting the model for every pixel. The KDE scores are the same.
 - **Helper library** (`helpers/`): all processing lives in functions; the notebook calls one step per cell.
 
-> **Disclaimer:** This repository is freely available for use. The associated pipeline is currently being prepared for publication — please contact [Edoardo Borgiani](https://github.com/edoborgiani) for more information on how to use the pipeline or for collaboration enquiries.
-
 ## Features
 - **Tissue detection**: a moving window keeps the blocks where the stain colour exceeds the reference colour; small holes are filled and small islands removed. Only the tissue is searched for nuclei.
 - **Training by drawing**: draw ellipses over nuclei (and, optionally, over background tissue) in napari; the colours of the pixels inside them are the training points. They are saved and reused on the next run.
