@@ -1,0 +1,16 @@
+# Python environments
+.ven*/
+ven*/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Jupyter temporary files
+.ipynb_checkpoints/
+
+# Pipeline outputs, written to the folder the notebook runs in
+*_output.tiff
+*_nuclei.csv
+*_nuclei_summary.csv

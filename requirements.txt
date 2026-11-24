@@ -1,0 +1,31 @@
+# BrightfieldNucleiSeg -- Python 3.10-3.13 (3.10 most tested).
+# Install with:
+#   uv pip install -r requirements.txt
+# (plain "pip install -r requirements.txt" works too, only slower)
+#
+# Core / visualization
+napari[all]
+# Pinned explicitly (not just via napari[all]'s Qt extra): napari can resolve
+# without a Qt binding actually getting installed, which fails at runtime
+# ("No Qt bindings could be found") rather than at install time.
+PyQt6
+numpy
+scipy
+# >=0.19: regionprops_table properties 'equivalent_diameter_area' and
+# 'intensity_mean' (nuclei measurements, Cell 10).
+scikit-image>=0.19
+# KernelDensity / SVC / OneClassSVM (nuclei colour model, Cell 9).
+scikit-learn
+matplotlib
+pandas
+# Image reading (.tif/.png/.jpg) and the multi-page TIFF export.
+Pillow
+tqdm
+
+# Notebook environment
+jupyter
+# Pinned: with ipykernel 7 the Qt event loop (%gui qt) doesn't run properly,
+# so napari windows never open (the cell hangs in napari.Viewer(), seen on
+# Windows) or open frozen (spinning wheel on macOS). See
+# https://github.com/napari/napari/issues/7707. 6.x works on both.
+ipykernel<7

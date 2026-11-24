@@ -1,0 +1,318 @@
+# BrightfieldNucleiSeg
+
+**BrightfieldNucleiSeg** is a Jupyter-notebook pipeline that finds and counts the nuclei in the stained tissue of RGB brightfield images (e.g. histology sections), built on the Napari ecosystem. The nuclei colour is learnt from a few nuclei drawn by hand, so the same workflow works for different stains without retraining a deep-learning model.
+
+Current version: **v1.0** (`BrightfieldNucleiSeg_v1.0.ipynb`).
+
+### What's new in v1.0
+- **Generic stain**: the tissue is the part of the image where one colour channel (`tissue_channel`) exceeds another (`reference_channel`) by `delta`. Blue over green (the defaults) reproduces the earlier Alcian blue notebooks.
+- **SVM classifier**: set `classifier = 'svm'` to score the pixels with a support vector machine instead of the colour density (KDE). Draw some background tissue next to the nuclei in the training window, and the SVM learns nuclei against background (two-class); without background it learns the boundary of the nuclei colours (one-class).
+- **Nuclei counting**: the nuclei probability map is thresholded (Otsu or a fixed value), touching nuclei are split, and nuclei outside a size range are discarded. The count, the nuclei per mm² of tissue and one row per nucleus are exported to CSV.
+- **Sizes in µm**: set the pixel size (`r_X`, `r_Y`) to get areas, diameters and positions in µm; left at 1.0 they are in pixels.
+- **Faster nuclei scoring**: the colour model is fitted once and every distinct colour of the tissue is scored once, instead of refitting the model for every pixel. The KDE scores are the same.
+- **Helper library** (`helpers/`): the notebook only calls functions, one step per cell, as in NucleoSeg3D.
+
+> **Disclaimer:** This repository is freely available for use. The associated pipeline is currently being prepared for publication — please contact [Edoardo Borgiani](https://github.com/edoborgiani) for more information on how to use the pipeline or for collaboration enquiries.
+
+## Features
+- **Tissue detection**: a moving window keeps the blocks where the stain colour exceeds the reference colour; small holes are filled and small islands removed. Only the tissue is searched for nuclei.
+- **Training by drawing**: draw ellipses over nuclei (and, optionally, over background tissue) in napari; the colours of the pixels inside them are the training points. They are saved and reused on the next run.
+- **Nuclei probability** (0–1), with one of two classifiers (`classifier`):
+  - `'kde'` (default): how close each pixel's colour is to the nuclei colours, with a Gaussian kernel density estimate (1 = best match in the image);
+  - `'svm'`: a support vector machine on hue, saturation and value — two-class (nuclei vs background) when background was drawn, one-class (boundary of the nuclei colours) otherwise.
+- **Nuclei counting**: threshold, split of touching nuclei (distance-transform watershed), size filter, per-nucleus measurements (area, equivalent diameter, centroid, eccentricity, mean probability).
+- **Napari integration**: the tissue, the probability map and the counted nuclei are shown over the original image for checking.
+- **Exports**: a multi-page TIFF (original, tissue, nuclei probability, nuclei labels), a per-nucleus CSV and a summary CSV.
+
+## Repository Structure
+```
+.
+├── BrightfieldNucleiSeg_v1.0.ipynb  # The notebook (current)
+├── AlB_SVM_segmentation.ipynb       # Previous notebook (Alcian blue, no counting)
+├── old_v/                           # Older versions of the previous notebook
+├── AlB_segment_v2/, AlB_segment_v3/, AlB_segment_v3.1/  # Earlier iterative versions
+├── requirements.txt                 # Python dependencies
+├── README.md                        # This file
+└── helpers/
+    ├── __init__.py
+    ├── notebook_helpers.py          # Tissue detection, training, nuclei scoring, counting and export
+    └── notebook_setup_helpers.py    # Import loader
+```
+
+## Getting Started
+
+Type (or paste) **one command at a time**, press **Enter**, and wait for it to finish before the next one.
+
+### Prerequisites
+
+- **Python 3.10–3.13** (3.10 is the most tested). Download from [python.org/downloads](https://www.python.org/downloads/).
+- **Git**, to download the repository. Download from [git-scm.com/downloads](https://git-scm.com/downloads).
+- **[`uv`](https://github.com/astral-sh/uv)** is installed in the steps below. It is used instead of plain `pip` because it is much faster; `pip install -r requirements.txt` works too.
+
+### Windows
+
+> **Use PowerShell, not Command Prompt.** Open the Start menu and search for "PowerShell" (dark blue icon with `>_`). The VS Code terminal and Windows Terminal also use PowerShell by default.
+
+1. **Check that Python is installed** — it should print `Python 3.1x.x`:
+   ```powershell
+   python --version
+   ```
+   If `python` is not recognized, use the Python Launcher instead: replace `python` with `py -3.10` (or your version) in step 5.
+
+2. **Go to the folder where you want the project** (e.g. Documents):
+   ```powershell
+   cd $HOME\Documents
+   ```
+
+3. **Download the repository:**
+   ```powershell
+   git clone https://github.com/edoborgiani/napari_env-AlB_SVM_segmentation.git
+   ```
+
+4. **Enter the project folder:**
+   ```powershell
+   cd napari_env-AlB_SVM_segmentation
+   ```
+
+5. **Create a virtual environment** (an isolated Python for this project):
+   ```powershell
+   python -m venv .venv
+   ```
+
+6. **Activate it** — `(.venv)` appears at the start of the prompt:
+   ```powershell
+   .venv\Scripts\Activate.ps1
+   ```
+   If you get an error about *running scripts being disabled*, run the command below once, answer `Y`, then repeat step 6:
+   ```powershell
+   Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+   ```
+
+7. **Install `uv`:**
+   ```powershell
+   pip install uv
+   ```
+
+8. **Install the dependencies** (takes a few minutes):
+   ```powershell
+   uv pip install -r requirements.txt
+   ```
+
+9. **Launch Jupyter** — it opens in your browser:
+   ```powershell
+   jupyter notebook
+   ```
+
+10. **Open the notebook** `BrightfieldNucleiSeg_v1.0.ipynb`.
+
+**Next time**, open PowerShell in the project folder and repeat only step 6 (activate) and step 9 (launch Jupyter).
+
+---
+
+### macOS
+
+Open the **Terminal** app (Applications → Utilities → Terminal).
+
+1. **Check that Python is installed** — it should print `Python 3.1x.x`:
+   ```bash
+   python3 --version
+   ```
+
+2. **Go to the folder where you want the project** (e.g. Documents):
+   ```bash
+   cd ~/Documents
+   ```
+
+3. **Download the repository:**
+   ```bash
+   git clone https://github.com/edoborgiani/napari_env-AlB_SVM_segmentation.git
+   ```
+
+4. **Enter the project folder:**
+   ```bash
+   cd napari_env-AlB_SVM_segmentation
+   ```
+
+5. **Create a virtual environment** (an isolated Python for this project):
+   ```bash
+   python3 -m venv .venv
+   ```
+
+6. **Activate it** — `(.venv)` appears at the start of the prompt:
+   ```bash
+   source .venv/bin/activate
+   ```
+
+7. **Install `uv`:**
+   ```bash
+   pip install uv
+   ```
+
+8. **Install the dependencies** (takes a few minutes):
+   ```bash
+   uv pip install -r requirements.txt
+   ```
+
+9. **Launch Jupyter** — it opens in your browser:
+   ```bash
+   jupyter notebook
+   ```
+
+10. **Open the notebook** `BrightfieldNucleiSeg_v1.0.ipynb`.
+
+**Next time**, open Terminal in the project folder and repeat only step 6 (activate) and step 9 (launch Jupyter).
+
+---
+
+### Linux
+
+Open a terminal.
+
+1. **Check that Python is installed** — it should print `Python 3.1x.x`:
+   ```bash
+   python3 --version
+   ```
+
+2. **Go to the folder where you want the project** (e.g. your home folder):
+   ```bash
+   cd ~
+   ```
+
+3. **Download the repository:**
+   ```bash
+   git clone https://github.com/edoborgiani/napari_env-AlB_SVM_segmentation.git
+   ```
+
+4. **Enter the project folder:**
+   ```bash
+   cd napari_env-AlB_SVM_segmentation
+   ```
+
+5. **Create a virtual environment** (an isolated Python for this project):
+   ```bash
+   python3 -m venv .venv
+   ```
+   On Debian/Ubuntu, if this fails with `ensurepip is not available`, run the command below (use e.g. `python3.10-venv` for a non-default version), then repeat step 5:
+   ```bash
+   sudo apt-get install python3-venv
+   ```
+
+6. **Activate it** — `(.venv)` appears at the start of the prompt:
+   ```bash
+   source .venv/bin/activate
+   ```
+
+7. **Install `uv`:**
+   ```bash
+   pip install uv
+   ```
+
+8. **Install the dependencies** (takes a few minutes):
+   ```bash
+   uv pip install -r requirements.txt
+   ```
+
+9. **Launch Jupyter** — it opens in your browser:
+   ```bash
+   jupyter notebook
+   ```
+
+10. **Open the notebook** `BrightfieldNucleiSeg_v1.0.ipynb`.
+
+**Next time**, open a terminal in the project folder and repeat only step 6 (activate) and step 9 (launch Jupyter).
+
+#### Headless servers only
+
+On a server without a display (e.g. an HPC cluster over SSH), napari needs a virtual display. Not needed on a desktop Linux installation. Before step 9:
+
+- **Install the virtual display:**
+
+  ```bash
+  sudo apt-get install libxcb-xinerama0 xvfb
+  ```
+
+- **Point napari to it:**
+
+  ```bash
+  export DISPLAY=:99
+  ```
+
+- **Start it in the background:**
+
+  ```bash
+  Xvfb :99 -screen 0 1024x768x24 &
+  ```
+
+Drawing the training nuclei (Cell 7) needs a real display; on a headless server, draw them once on a desktop and copy the saved `<training image>_training_points.csv` next to the notebook.
+
+## Usage
+
+- Run the notebook cells in order. Each code cell has a one-line description right above it (**Cell N** — title), each setting is explained by a short comment on its line, and the notebook is divided into six sections: imports → inputs and setup → tissue → training → nuclei detection and counting → export.
+- The first cell calls `load_notebook_setup()` to import all required libraries in one step; the second calls `reload_helpers()` so edits to the helper file take effect without restarting the kernel.
+- Cell 3 is the only cell to edit for a new dataset. Replace the `path/to/...` placeholders with your image.
+- All processing logic lives in `helpers/notebook_helpers.py` — customize functions there rather than in the notebook.
+- **Tuning the count:** check the counted nuclei in napari (Cell 11). Too many / too few nuclei → change `nuclei_threshold` (a number in 0–1 instead of `'otsu'`; with the SVM, 0.5 is its own decision boundary) or the classifier settings (`bandwidth`, `svm_C`, `svm_nu`; then re-run from Cell 9). Background tissue counted as nuclei → draw background ellipses over it in Cell 7 (`use_saved_training = False`) and use `classifier = 'svm'`. Single nuclei cut in two → raise `nuclei_diameter` or set `split_touching = False`. Debris counted as nuclei → raise `min_nucleus_area`.
+- Outputs are written to the folder the notebook runs in.
+
+## Detailed Workflow
+
+### 1. Import Libraries and Helpers (Cells 1-2)
+Cell 1 loads all required imports via `load_notebook_setup()`. Cell 2 calls `reload_helpers()` to reload `helpers/notebook_helpers.py` without restarting the kernel.
+
+### 2. Inputs and Setup (Cells 3-4)
+- **Cell 3 — Settings.** The only cell to edit for a new dataset:
+  - `input_file`: the RGB image to analyse (`.tif`, `.png`, `.jpg`, anything Pillow reads; an alpha channel is dropped).
+  - `training_file`: the RGB image the nuclei are drawn on (by default the same image); `use_saved_training`: reuse the saved training points.
+  - `r_X`, `r_Y`: pixel size in µm.
+  - Tissue: `tissue_channel`, `reference_channel` (0 = red, 1 = green, 2 = blue), `delta`, `step`, `holes_threshold`, `island_threshold`.
+  - Nuclei detection: `classifier` (`'kde'` or `'svm'`), `bandwidth` (KDE), `svm_C` (two-class SVM), `svm_nu` (one-class SVM), `max_training_points` (SVM).
+  - Nuclei counting: `nuclei_threshold`, `nuclei_diameter`, `min_nucleus_area`, `max_nucleus_area`, `split_touching`.
+- **Cell 4 — Load the image** with `load_rgb_image()`.
+
+### 3. Tissue (Cells 5-6)
+- `find_tissue_roi()` moves a `2 × step` px window over the image in steps of `step` px and keeps the blocks whose mean `tissue_channel` exceeds their mean `reference_channel` by at least `delta`. Holes smaller than `holes_threshold` px are filled and islands smaller than `island_threshold` px removed. It returns the tissue mask and the image with everything outside the tissue set to 0.
+- `view_roi()` shows the tissue mask over the image in napari.
+
+### 4. Training (Cells 7-8)
+- `collect_training_points()` reuses `<training image>_training_points.csv` (and `<training image>_background_points.csv`, if it exists) when `use_saved_training = True`; files saved by the previous notebook, `<training image>_yes_points.csv`, are also found. Otherwise napari opens on the training image with two shapes layers: draw ellipses over as many nuclei as possible in **Nuclei** and, optionally, over tissue that is not nuclei in **Background (optional)**, then close the window. The RGB values of the pixels inside the ellipses are the training points; they are saved to the two CSV files.
+- `plot_training_points()` shows their colour distribution in the RG, RB and GB planes (background as grey crosses).
+
+### 5. Nuclei Detection and Counting (Cells 9-11)
+- `compute_nuclei_probability()` fits the colour model chosen with `classifier` and scores every distinct colour of the tissue once (0–1). Pixels outside the tissue are 0.
+  - `'kde'`: a Gaussian kernel density estimate (`bandwidth`, in RGB units) of the nuclei points; the density of each colour is divided by the highest one in the image. The background points are not used.
+  - `'svm'` with background points: a two-class SVM (RBF kernel, `svm_C`, balanced class weights) trained on nuclei vs background; the value is the probability of being a nucleus (Platt scaling).
+  - `'svm'` without background points: a one-class SVM (RBF kernel, `svm_nu`) around the nuclei colours; the value is a sigmoid of the distance to its boundary, so 0.5 is on the boundary.
+  - SVM features: hue, saturation and value as a cone (S·cos H, S·sin H, V), standardized, so that red hues at both ends of the hue circle stay close and the hue of near-grey pixels counts little. At most `max_training_points` random points per class are used (fixed seed, so the result is reproducible).
+- `count_nuclei()`:
+  - thresholds the probability map within the tissue: `nuclei_threshold = 'otsu'` computes the threshold from the tissue pixels, a number in 0–1 is used as given;
+  - fills holes inside nuclei smaller than `min_nucleus_area`;
+  - with `split_touching = True`, separates touching nuclei with a watershed on the distance transform, seeded at least half a `nuclei_diameter` apart;
+  - discards objects smaller than `min_nucleus_area` or larger than `max_nucleus_area` µm²;
+  - measures every nucleus (`nuclei_df`: area, equivalent diameter, centroid, eccentricity, mean probability) and prints the count and the nuclei per mm² of tissue (`nuclei_summary`).
+- `view_nuclei()` shows the probability map and the counted nuclei (labels) over the original image in napari.
+
+### 6. Export (Cells 12-13)
+- `export_output_tiff()`: `<image>_output.tiff`, pages: P1 original image, P2 tissue, P3 nuclei probability (32-bit float), P4 nuclei labels (32-bit integer).
+- `export_nuclei_table()`: `<image>_nuclei.csv` (one row per nucleus) and `<image>_nuclei_summary.csv` (count, threshold, tissue area in mm², nuclei per mm², mean nucleus area).
+
+## Validation
+
+The nuclei counts have not yet been validated against manual counts. Until then, check the counted nuclei in napari (Cell 11) for every new stain or imaging setup.
+
+## Requirements
+See `requirements.txt` for the full list. Key dependencies:
+- `napari[all]` with `PyQt6`, `numpy`, `scipy`, `scikit-image>=0.19`, `scikit-learn`, `matplotlib`, `pandas`, `Pillow`, `tqdm`
+- `jupyter`, with `ipykernel<7`: with ipykernel 7 napari windows don't open (Windows) or freeze (macOS). On an existing environment, run `uv pip install "ipykernel<7"` and restart the kernel.
+
+## Contributing
+Contributions are welcome. Please open issues or pull requests for bug fixes, improvements, or new features.
+
+## License
+A license has not been chosen yet. Until one is added, please contact the author before reusing the code.
+
+## Acknowledgments
+- Napari team and contributors
+- scikit-image, scikit-learn, numpy, scipy, and matplotlib communities
+
+---
+For questions or support, please open an [issue on GitHub](https://github.com/edoborgiani/napari_env-AlB_SVM_segmentation/issues).
